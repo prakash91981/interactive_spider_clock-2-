@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Interactive Spider Clock</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: radial-gradient(circle at center, #1a1f2e 0%, #0b0d14 100%);
+      color: #e2e8f0;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      user-select: none;
+    }
+    .container {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 20px;
+    }
+    .digital-clock {
+      font-size: 2.8rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: #38bdf8;
+      text-shadow: 0 0 18px rgba(56, 189, 248, 0.45);
+      background: rgba(15, 23, 42, 0.75);
+      padding: 12px 28px;
+      border-radius: 14px;
+      border: 1px solid rgba(56, 189, 248, 0.3);
+    }
+    .date-display {
+      font-size: 0.95rem;
+      color: #94a3b8;
+      text-align: center;
+      margin-top: 4px;
+      letter-spacing: 0.05em;
+    }
+    canvas {
+      border-radius: 50%;
+      box-shadow: 0 0 50px rgba(0, 0, 0, 0.7), inset 0 0 30px rgba(56, 189, 248, 0.12);
+      cursor: pointer;
+      background: radial-gradient(circle, #161d2f 0%, #0d111c 100%);
+    }
+    .controls {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+    }
+    button#modeToggle {
+      padding: 10px 22px;
+      font-size: 1rem;
+      font-weight: 600;
+      border-radius: 10px;
+      border: 1px solid #38bdf8;
+      background: #0f172a;
+      color: #38bdf8;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+    button#modeToggle:hover {
+      background: #1e293b;
+      box-shadow: 0 0 14px rgba(56, 189, 248, 0.35);
+    }
+    button#modeToggle.unlocked {
+      border-color: #f59e0b;
+      color: #f59e0b;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div>
+      <div class="digital-clock" id="digitalClock">00:00:00</div>
+      <div class="date-display" id="dateDisplay"></div>
+    </div>
+    <canvas id="clockCanvas" width="440" height="440"></canvas>
+    <div class="controls">
+      <button id="modeToggle">Mode: Live Time (Locked)</button>
+    </div>
+  </div>
+  <script>
+    const canvas = document.getElementById('clockCanvas');
+    const ctx = canvas.getContext('2d');
+    const digitalClock = document.getElementById('digitalClock');
+    const dateDisplay = document.getElementById('dateDisplay');
+    const modeToggle = document.getElementById('modeToggle');
+
+    const cx = canvas.width / 2;
+    const cy = canvas.height / 2;
+    const radius = 195;
+
+    let liveMode = true;
+    let manualMinutes = 0;
+    let isDragging = false;
+    let mousePos = { x: cx, y: cy - 80 };
+
+    modeToggle.addEventListener('click', () => {
+      liveMode = !liveMode;
+      if (liveMode) {
+        modeToggle.textContent = 'Mode: Live Time (Locked)';
+        modeToggle.classList.remove('unlocked');
+      } else {
+        const now = new Date();
+        manualMinutes = now.getHours() * 60 + now.getMinutes() + now.getSeconds() / 60;
+        modeToggle.textContent = 'Mode: Interactive (Unlocked)';
+        modeToggle.classList.add('unlocked');
+      }
+    });
+
+    canvas.addEventListener('mousedown', (e) => {
+      if (!liveMode) isDragging = true;
+      updateMouse(e);
+    });
+    window.addEventListener('mouseup', () => { isDragging = false; });
+    canvas.addEventListener('mousemove', (e) => {
+      updateMouse(e);
+      if (isDragging && !liveMode) {
+        const angle = Math.atan2(mousePos.y - cy, mousePos.x - cx) + Math.PI / 2;
+        const norm = (angle < 0 ? angle + Math.PI * 2 : angle) / (Math.PI * 2);
+        const hours = Math.floor(manualMinutes / 60) % 24;
+        manualMinutes = hours * 60 + norm * 60;
+      }
+    });
+
+    function updateMouse(e) {
+      const rect = canvas.getBoundingClientRect();
+      mousePos.x = e.clientX - rect.left;
+      mousePos.y = e.clientY - rect.top;
+    }
+
+    function drawGear(x, y, outerR, innerR, teeth, angle, color) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(angle);
+      ctx.beginPath();
+      const step = (Math.PI * 2) / teeth;
+      for (let i = 0; i < teeth; i++) {
+        const a0 = i * step;
+        const a1 = a0 + step * 0.25;
+        const a2 = a0 + step * 0.5;
+        const a3 = a0 + step * 0.75;
+        ctx.lineTo(Math.cos(a0) * innerR, Math.sin(a0) * innerR);
+        ctx.lineTo(Math.cos(a1) * outerR, Math.sin(a1) * outerR);
+        ctx.lineTo(Math.cos(a2) * outerR, Math.sin(a2) * outerR);
+        ctx.lineTo(Math.cos(a3) * innerR, Math.sin(a3) * innerR);
+      }
+      ctx.closePath();
+      ctx.fillStyle = color;
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(0, 0, innerR * 0.42, 0, Math.PI * 2);
+      ctx.fillStyle = '#0d111c';
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawSpider(x, y, t) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(226, 232, 240, 0.28)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(cx, 12);
+      ctx.lineTo(x, y);
+      ctx.stroke();
+
+      ctx.translate(x, y);
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 2;
+      for (let side of [-1, 1]) {
+        for (let i = 0; i < 4; i++) {
+          const swing = Math.sin(t * 6 + i * 1.1 + side) * 2.5;
+          const baseAngle = (i - 1.5) * 0.38;
+          const kx = side * (14 + Math.cos(baseAngle) * 4);
+          const ky = Math.sin(baseAngle) * 14 + swing;
+          const fx = side * (26 + Math.cos(baseAngle) * 4);
+          const fy = Math.sin(baseAngle) * 24 + swing * 1.4;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(kx, ky);
+          ctx.lineTo(fx, fy);
+          ctx.stroke();
+        }
+      }
+      ctx.fillStyle = '#1e293b';
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.ellipse(0, -6, 7, 9, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(0, 5, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#ef4444';
+      ctx.beginPath();
+      ctx.arc(-2, 7, 1.3, 0, Math.PI * 2);
+      ctx.arc(2, 7, 1.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawHand(angle, length, width, color) {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(angle);
+      ctx.beginPath();
+      ctx.moveTo(0, 14);
+      ctx.lineTo(0, -length);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.lineCap = 'round';
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function render() {
+      const now = new Date();
+      let h, m, s, ms;
+      if (liveMode) {
+        h = now.getHours();
+        m = now.getMinutes();
+        s = now.getSeconds();
+        ms = now.getMilliseconds();
+      } else {
+        const totalSec = manualMinutes * 60;
+        h = Math.floor(totalSec / 3600) % 24;
+        m = Math.floor((totalSec % 3600) / 60);
+        s = Math.floor(totalSec % 60);
+        ms = 0;
+      }
+
+      const pad = (n) => String(n).padStart(2, '0');
+      digitalClock.textContent = `${pad(h)}:${pad(m)}:${pad(s)}`;
+      dateDisplay.textContent = now.toDateString();
+
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      const t = performance.now() / 1000;
+      const baseAngle = liveMode ? (s + ms / 1000) * (Math.PI / 30) : (manualMinutes * Math.PI) / 15;
+
+      drawGear(cx - 58, cy - 35, 52, 42, 14, baseAngle, 'rgba(51, 65, 85, 0.7)');
+      drawGear(cx + 55, cy + 32, 64, 52, 16, -baseAngle * 0.875, 'rgba(30, 41, 59, 0.85)');
+      drawGear(cx - 32, cy + 68, 38, 30, 10, baseAngle * 1.4, 'rgba(71, 85, 105, 0.75)');
+
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+      ctx.stroke();
+
+      for (let i = 0; i < 60; i++) {
+        const a = (i * Math.PI) / 30;
+        const isHour = i % 5 === 0;
+        const r1 = radius - (isHour ? 16 : 8);
+        const r2 = radius - 3;
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.sin(a) * r1, cy - Math.cos(a) * r1);
+        ctx.lineTo(cx + Math.sin(a) * r2, cy - Math.cos(a) * r2);
+        ctx.strokeStyle = isHour ? '#38bdf8' : 'rgba(148, 163, 184, 0.45)';
+        ctx.lineWidth = isHour ? 2.5 : 1;
+        ctx.stroke();
+      }
+
+      const secAngle = ((s + ms / 1000) * Math.PI) / 30;
+      const minAngle = ((m + s / 60) * Math.PI) / 30;
+      const hourAngle = (((h % 12) + m / 60) * Math.PI) / 6;
+
+      drawHand(hourAngle, radius * 0.52, 6, '#e2e8f0');
+      drawHand(minAngle, radius * 0.75, 4, '#38bdf8');
+      drawHand(secAngle, radius * 0.85, 2, '#f43f5e');
+
+      ctx.beginPath();
+      ctx.arc(cx, cy, 7, 0, Math.PI * 2);
+      ctx.fillStyle = '#38bdf8';
+      ctx.fill();
+
+      const spiderX = liveMode ? cx + Math.sin(t * 0.9) * 55 : mousePos.x;
+      const spiderY = liveMode ? cy - 95 + Math.cos(t * 1.3) * 18 : mousePos.y;
+      drawSpider(spiderX, spiderY, t);
+
+      requestAnimationFrame(render);
+    }
+    requestAnimationFrame(render);
+  </script>
+</body>
+</html>
